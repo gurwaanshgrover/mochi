@@ -1,5 +1,7 @@
 # 🍡 Nook: a desktop companion for your Mac
 
+**🌐 Website: https://gurwaanshgrover.github.io/mochi/**
+
 **Nook** puts a set of new widgets on your desktop, plus **Mochi**, a small mochi‑blob character who stays on your screen and keeps track of your tasks.
 
 ## Mochi

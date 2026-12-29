@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mochi: lives on your Mac</title>
+<meta name="description" content="Mochi is a desktop companion for macOS that keeps track of your tasks and looks after you.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍡</text></svg>">
+<style>
+  :root {
+    --ink: #1d1d1f;
+    --grey: #6e6e73;
+    --light: #f5f5f7;
+    --blue: #0071e3;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font-family: var(--font); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+
+  /* ---------- Nav ---------- */
+  .gnav {
+    position: sticky; top: 0; z-index: 50; height: 44px;
+    background: rgba(250,250,252,.8); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    display: flex; justify-content: center; align-items: center; gap: 36px;
+    font-size: 12px; color: #333;
+  }
+  .gnav a { opacity: .85; } .gnav a:hover { opacity: 1; }
+  .gnav .brand { font-weight: 600; font-size: 14px; }
+  .subnav {
+    display: flex; justify-content: center; gap: 44px; padding: 14px 0 12px;
+    border-bottom: 1px solid #e8e8ed; background: #fff;
+  }
+  .subnav a { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--ink); }
+  .subnav svg { width: 34px; height: 30px; }
+  .subnav a:hover { color: var(--blue); }
+
+  /* ---------- Shared ---------- */
+  .panel { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; padding: 80px 20px; }
+  .light { background: var(--light); }
+  .eyebrow { font-size: 21px; font-weight: 600; color: var(--grey); margin-bottom: 6px; }
+  .giant { font-size: clamp(64px, 12vw, 168px); font-weight: 700; letter-spacing: -0.045em; line-height: .95; }
+  .big { font-size: clamp(44px, 6.5vw, 88px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.02; }
+  .sub { font-size: clamp(19px, 1.8vw, 24px); font-weight: 500; color: var(--ink); margin-top: 14px; letter-spacing: -0.01em; }
+  .muted { color: var(--grey); }
+  .ctas { display: flex; gap: 28px; justify-content: center; align-items: center; margin-top: 30px; font-size: 17px; }
+  .pill { background: var(--blue); color: #fff; padding: 9px 20px; border-radius: 980px; font-size: 15px; }
+  .pill:hover { background: #0077ed; }
+  .link { color: var(--blue); } .link:hover { text-decoration: underline; }
+  .link::after { content: " ›"; }
+
+  .reveal { opacity: 0; transform: translateY(40px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  .d1 { transition-delay: .1s; } .d2 { transition-delay: .2s; } .d3 { transition-delay: .3s; }
+
+  /* ---------- Mochi animation ---------- */
+  .mochi { overflow: visible; display: block; }
+  .mochi .b { animation: squish 2.4s ease-in-out infinite; transform-origin: 50% 93%; transform-box: view-box; }
+  .mochi .sp { animation: sway 3s ease-in-out infinite; transform-origin: 50% 24%; transform-box: view-box; }
+  .mochi .lid { animation: blink 4.6s infinite; transform-origin: center; transform-box: fill-box; }
+  .mochi.excited .b { animation: hop .5s ease-in-out infinite; }
+  .mochi.sleepy .b { animation-duration: 5s; }
+  .mochi.worried .b { animation: shake .14s linear infinite; }
+  @keyframes squish { 0%,100% { transform: scale(1.025,.975); } 50% { transform: scale(.975,1.025); } }
+  @keyframes hop { 0%,100% { transform: translateY(0) scale(1.04,.96); } 50% { transform: translateY(-9%) scale(.97,1.03); } }
+  @keyframes shake { 0%,100% { transform: rotate(-1deg); } 50% { transform: rotate(1deg); } }
+  @keyframes sway { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
+  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+
+  /* ---------- Hero ---------- */
+  .hero { min-height: calc(100vh - 110px); }
+  .hero .m-left  { position: absolute; left: 4vw; top: 12%; width: min(30vw, 400px); animation: floaty 6s ease-in-out infinite; }
+  .hero .m-right { position: absolute; right: -3vw; bottom: -6%; width: min(34vw, 460px); animation: floaty 7s ease-in-out infinite reverse; }
+  .hero .m-right svg { transform: rotate(-14deg); }
+  .hero .center { position: relative; z-index: 2; }
+  .hero .giant { font-size: clamp(64px, 9vw, 128px); }
+
+  /* ---------- Overlap (big word behind Mochi) ---------- */
+  .overlap { position: relative; width: 100%; display: grid; place-items: center; }
+  .overlap .word { font-size: clamp(80px, 17vw, 260px); font-weight: 700; letter-spacing: -0.05em; line-height: 1; white-space: nowrap; grid-area: 1/1; }
+  .overlap .word { position: relative; z-index: 2; }
+  .overlap .m { grid-area: 1/1; width: clamp(180px, 22vw, 320px); position: relative; z-index: 1; transform: translateY(-58%); }
+
+  /* ---------- Zoom (scroll-linked) ---------- */
+  .zoom { height: 260vh; position: relative; }
+  .zoom .stick { position: sticky; top: 0; height: 100vh; overflow: hidden; display: grid; place-items: center; }
+  .zoom .zm { width: 340px; will-change: transform; grid-area: 1/1; transform-origin: 50% 38%; margin-top: 82px; }
+  .zoom .zt { grid-area: 1/1; position: relative; z-index: 2; text-align: center; will-change: opacity, transform; }
+
+  /* ---------- Moods ---------- */
+  .moods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2vw; width: min(1200px, 94vw); margin-top: 70px; }
+  .moods figure { cursor: pointer; }
+  .moods figcaption { font-size: 17px; font-weight: 600; margin-top: 18px; }
+  .moods figcaption span { display: block; font-size: 13px; font-weight: 400; color: var(--grey); margin-top: 3px; }
+
+  /* ---------- Widgets ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; width: min(1180px, 94vw); margin-top: 60px; }
+  .tile { background: #fff; border-radius: 30px; padding: 48px 40px 0; min-height: 560px; display: flex; flex-direction: column; align-items: center; overflow: hidden; text-align: center; }
+  .light .tile { background: #fff; }
+  .tile h3 { font-size: clamp(32px, 3.4vw, 48px); font-weight: 700; letter-spacing: -0.03em; }
+  .tile p { font-size: 19px; color: var(--grey); margin-top: 8px; font-weight: 500; }
+  .tile .stage { flex: 1; width: 100%; display: grid; place-items: center; padding: 30px 0 40px; }
+
+  .widget {
+    width: min(340px, 90%); border-radius: 26px; padding: 22px; text-align: left;
+    background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(246,246,250,.92));
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.04);
+  }
+  .w-label { font-size: 12px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .04em; }
+  .task { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #eee; font-size: 16px; font-weight: 500; }
+  .task:last-child { border: 0; }
+  .task i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c7c7cc; flex: none; transition: all .3s; }
+  .task.done i { background: #34c759; border-color: #34c759; box-shadow: inset 0 0 0 3px #fff; }
+  .task.done span { color: #aeaeb2; text-decoration: line-through; }
+  .task em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: #ff9500; }
+  .task em.red { color: #ff3b30; }
+
+  .battery { display: flex; align-items: center; gap: 4px; margin: 18px 0 6px; }
+  .battery .shell { flex: 1; height: 86px; border: 3px solid #d1d1d6; border-radius: 22px; padding: 7px; }
+  .battery .fill { height: 100%; width: 0; border-radius: 14px; background: linear-gradient(90deg, #30d158, #34c759); transition: width 1.8s cubic-bezier(.2,.7,.2,1); }
+  .battery .nub { width: 8px; height: 30px; background: #d1d1d6; border-radius: 0 6px 6px 0; }
+  .w-big { font-size: 44px; font-weight: 700; letter-spacing: -0.03em; }
+
+  .rings { display: flex; justify-content: space-around; margin-top: 16px; }
+  .ring { text-align: center; font-size: 12px; color: var(--grey); font-weight: 600; }
+  .ring svg { width: 82px; height: 82px; display: block; margin: 0 auto 8px; }
+  .ring circle.p { transition: stroke-dashoffset 1.8s cubic-bezier(.2,.7,.2,1); }
+  .ring b { display: block; font-size: 17px; color: var(--ink); }
+
+  .pile { display: flex; align-items: flex-end; justify-content: center; gap: 6px; height: 140px; margin: 16px 0 10px; }
+  .pile div { width: 26px; border-radius: 7px 7px 3px 3px; background: #d1d1d6; transform-origin: bottom; transform: scaleY(0); transition: transform 1.2s cubic-bezier(.2,.7,.2,1); }
+  .pile div.old { background: #ff9f0a; }
+
+  /* ---------- Desktop scene ---------- */
+  .mac {
+    width: min(1100px, 92vw); aspect-ratio: 16/10; border-radius: 22px; position: relative; overflow: hidden; margin-top: 60px;
+    background: radial-gradient(120% 90% at 20% 10%, #ffd9c9 0%, #f7b7c8 30%, #b9a5ec 62%, #7fa7f0 100%);
+    box-shadow: 0 0 0 10px #1d1d1f, 0 0 0 11px #3a3a3c, 0 50px 100px -30px rgba(0,0,0,.45);
+  }
+  .mac .menubar { height: 26px; background: rgba(255,255,255,.35); backdrop-filter: blur(20px); display: flex; justify-content: flex-end; align-items: center; gap: 16px; padding: 0 16px; font-size: 12px; font-weight: 600; color: #1d1d1f; }
+  .mac .win { position: absolute; left: 8%; top: 14%; width: 46%; height: 58%; background: rgba(255,255,255,.86); border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.2); padding: 14px; }
+  .mac .win .dots { display: flex; gap: 7px; } .mac .win .dots i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .mac .win .dots i:nth-child(2) { background: #febc2e; } .mac .win .dots i:nth-child(3) { background: #28c840; }
+  .mac .win .ln { height: 9px; border-radius: 5px; background: #e5e5ea; margin-top: 16px; } .mac .win .ln.s { width: 60%; }
+  .mac .pet { position: absolute; right: 5%; bottom: 4%; width: 16%; }
+  .mac .bubble { position: absolute; right: 3%; bottom: 31%; background: #fff; color: #1d1d1f; padding: 10px 16px; border-radius: 16px; font-size: clamp(11px, 1.2vw, 15px); font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.15); max-width: 34%; transition: opacity .3s, transform .3s; }
+  .mac .bubble::after { content: ""; position: absolute; right: 22%; bottom: -8px; border: 9px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .mac .bubble.hide { opacity: 0; transform: translateY(8px) scale(.95); }
+
+  /* ---------- Get ---------- */
+  .cmd { margin-top: 34px; font: 15px/1 ui-monospace, "SF Mono", Menlo, monospace; background: #fff; padding: 16px 22px; box-shadow: 0 1px 0 rgba(0,0,0,.04); border-radius: 14px; color: var(--ink); cursor: pointer; user-select: all; }
+  .cmd:hover { background: #fafafa; }
+  .cmd small { font-family: var(--font); color: var(--grey); margin-left: 12px; font-size: 12px; }
+
+  footer { background: var(--light); color: var(--grey); font-size: 12px; text-align: center; padding: 22px; border-top: 1px solid #e8e8ed; }
+
+  @media (max-width: 860px) {
+    .gnav { gap: 20px; } .gnav .hide-s { display: none; }
+    .subnav { gap: 18px; overflow-x: auto; justify-content: flex-start; padding-left: 16px; padding-right: 16px; }
+    .moods { grid-template-columns: repeat(3, 1fr); row-gap: 40px; }
+    .tiles { grid-template-columns: 1fr; }
+    .hero .m-left { width: 34vw; top: 4%; } .hero .m-right { width: 40vw; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="gnav">
+  <a class="brand" href="#">🍡</a>
+  <a href="#meet">Meet Mochi</a>
+  <a href="#moods" class="hide-s">Moods</a>
+  <a href="#widgets">Widgets</a>
+  <a href="#desk" class="hide-s">On your Mac</a>
+  <a href="https://github.com/gurwaanshgrover/mochi">GitHub</a>
+</nav>
+<div class="subnav">
+  <a href="#meet"><svg viewBox="0 0 34 30"><path d="M17 5c8 0 11 6 11 13 0 7-4 8-11 8S6 25 6 18C6 11 9 5 17 5z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="13.5" cy="16" r="1.6" fill="currentColor"/><circle cx="20.5" cy="16" r="1.6" fill="currentColor"/></svg>Mochi</a>
+  <a href="#widgets"><svg viewBox="0 0 34 30"><rect x="7" y="4" width="20" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l2 2 3-3M11 18l2 2 3-3M19 11.5h4M19 18.5h4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>Tasks</a>
+  <a href="#widgets"><svg viewBox="0 0 34 30"><rect x="5" y="9" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="8" y="12" width="11" height="6" rx="1.5" fill="currentColor"/><rect x="27" y="13" width="2.5" height="4" rx="1" fill="currentColor"/></svg>Day Battery</a>
+  <a href="#widgets"><svg viewBox="0 0 34 30"><circle cx="17" cy="15" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 15V9M17 15l4 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Body Check</a>
+  <a href="#widgets"><svg viewBox="0 0 34 30"><path d="M6 17h7l2 3h4l2-3h7v8H6z M17 4v10m-4-4l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>Downloads</a>
+  <a href="#get"><svg viewBox="0 0 34 30"><rect x="6" y="5" width="22" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 25h8M17 20v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Get</a>
+</div>
+
+<!-- HERO -->
+<section class="panel hero">
+  <div class="m-left reveal" data-mochi="happy"></div>
+  <div class="m-right reveal d2" data-mochi="excited"></div>
+  <div class="center">
+    <h1 class="giant reveal">Mochi</h1>
+    <p class="sub reveal d1">Lives on your Mac.<br><span class="muted">Free.</span></p>
+    <div class="ctas reveal d2">
+      <a class="pill" href="#get">Get</a>
+      <a class="link" href="#meet">Learn more</a>
+    </div>
+  </div>
+</section>
+
+<!-- OVERLAP -->
+<section class="panel" id="meet" style="padding-top:22vh">
+  <div class="overlap reveal">
+    <div class="m" data-mochi="happy" data-follow></div>
+    <div class="word">Hi there.</div>
+  </div>
+  <p class="sub reveal d1 muted">Your tasks. Your breaks. One tiny friend.</p>
+</section>
+
+<!-- ZOOM -->
+<section class="zoom" id="zoom">
+  <div class="stick">
+    <div class="zm" data-mochi="focused" data-follow></div>
+    <div class="zt">
+      <h2 class="big">Always there.</h2>
+      <p class="sub muted">Never in the way.</p>
+    </div>
+  </div>
+</section>
+
+<!-- MOODS -->
+<section class="panel light" id="moods">
+  <p class="eyebrow reveal">Moods</p>
+  <h2 class="big reveal d1">Read it at a glance.</h2>
+  <div class="moods">
+    <figure class="reveal"><div data-mochi="happy" data-follow></div><figcaption>Happy<span>All good</span></figcaption></figure>
+    <figure class="reveal d1"><div data-mochi="focused" data-follow></div><figcaption>Focused<span>In the zone</span></figcaption></figure>
+    <figure class="reveal d2"><div data-mochi="sleepy"></div><figcaption>Sleepy<span>You're away</span></figcaption></figure>
+    <figure class="reveal"><div data-mochi="worried" data-follow></div><figcaption>Worried<span>Task overdue</span></figcaption></figure>
+    <figure class="reveal d1"><div data-mochi="thirsty" data-follow></div><figcaption>Thirsty<span>Drink water</span></figcaption></figure>
+    <figure class="reveal d2"><div data-mochi="excited"></div><figcaption>Excited<span>Task done</span></figcaption></figure>
+  </div>
+</section>
+
+<!-- WIDGETS -->
+<section class="panel light" id="widgets" style="padding-top:0">
+  <p class="eyebrow reveal">Widgets</p>
+  <h2 class="big reveal d1">New on your desktop.</h2>
+  <div class="tiles">
+    <div class="tile reveal">
+      <h3>Tasks.</h3><p>Just type. Mochi remembers.</p>
+      <div class="stage">
+        <div class="widget" id="tasks">
+          <div class="w-label">Today</div>
+          <div class="task"><i></i><span>Call Sam</span><em>in 30m</em></div>
+          <div class="task"><i></i><span>Standup</span><em>10:30</em></div>
+          <div class="task"><i></i><span>Send the report</span><em class="red">now</em></div>
+          <div class="task"><i></i><span>Gym</span><em>6 PM</em></div>
+        </div>
+      </div>
+    </div>
+    <div class="tile reveal d1">
+      <h3>Day Battery.</h3><p>See how much day is left.</p>
+      <div class="stage">
+        <div class="widget">
+          <div class="w-label">Workday</div>
+          <div class="battery"><div class="shell"><div class="fill" data-w="62%"></div></div><div class="nub"></div></div>
+          <div class="w-big">62%</div>
+          <div class="muted" style="font-size:14px;font-weight:500">3h 24m · 4 focus blocks</div>
+        </div>
+      </div>
+    </div>
+    <div class="tile reveal">
+      <h3>Body Check.</h3><p>Eyes. Water. Stretch.</p>
+      <div class="stage">
+        <div class="widget">
+          <div class="w-label">Right now</div>
+          <div class="rings">
+            <div class="ring"><svg viewBox="0 0 82 82"><circle cx="41" cy="41" r="34" fill="none" stroke="#f0f0f3" stroke-width="9"/><circle class="p" cx="41" cy="41" r="34" fill="none" stroke="#ff9f0a" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6" data-p=".72" transform="rotate(-90 41 41)"/></svg><b>52m</b>Unbroken</div>
+            <div class="ring"><svg viewBox="0 0 82 82"><circle cx="41" cy="41" r="34" fill="none" stroke="#f0f0f3" stroke-width="9"/><circle class="p" cx="41" cy="41" r="34" fill="none" stroke="#5e5ce6" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6" data-p=".4" transform="rotate(-90 41 41)"/></svg><b>8m</b>Eye break</div>
+            <div class="ring"><svg viewBox="0 0 82 82"><circle cx="41" cy="41" r="34" fill="none" stroke="#f0f0f3" stroke-width="9"/><circle class="p" cx="41" cy="41" r="34" fill="none" stroke="#0a84ff" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6" data-p=".5" transform="rotate(-90 41 41)"/></svg><b>4/8</b>Water</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tile reveal d1">
+      <h3>Downloads.</h3><p>Watch the pile.</p>
+      <div class="stage">
+        <div class="widget">
+          <div class="w-label">Downloads</div>
+          <div class="pile" id="pile"></div>
+          <div class="w-big">143 <span class="muted" style="font-size:16px;font-weight:500;letter-spacing:0">items · 48 stale</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DESKTOP -->
+<section class="panel" id="desk">
+  <p class="eyebrow reveal">On your Mac</p>
+  <h2 class="big reveal d1">It lives here.</h2>
+  <div class="mac reveal d2">
+    <div class="menubar"><span>🍡</span><span>Tue 10:24</span></div>
+    <div class="win"><div class="dots"><i></i><i></i><i></i></div><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln s"></div><div class="ln"></div></div>
+    <div class="bubble" id="deskBubble">👀 Eye break. Look far away.</div>
+    <div class="pet" data-mochi="happy" data-follow id="deskMochi"></div>
+  </div>
+</section>
+
+<!-- GET -->
+<section class="panel light" id="get" style="min-height:90vh">
+  <div style="width:160px" class="reveal" data-mochi="excited"></div>
+  <h2 class="giant reveal d1" style="margin-top:30px">Get Mochi.</h2>
+  <p class="sub reveal d2 muted">Free. Open source. macOS 13+.</p>
+  <div class="ctas reveal d3">
+    <a class="pill" href="https://github.com/gurwaanshgrover/mochi">Download source</a>
+    <a class="link" href="https://github.com/gurwaanshgrover/mochi#readme">How to install</a>
+  </div>
+  <div class="cmd reveal d3" id="cmd" title="Click to copy">git clone https://github.com/gurwaanshgrover/mochi &amp;&amp; cd mochi &amp;&amp; ./build.sh<small id="cmdHint">Click to copy</small></div>
+</section>
+
+<footer>Made with 🍡 · <a href="https://github.com/gurwaanshgrover/mochi">github.com/gurwaanshgrover/mochi</a></footer>
+
+<script>
+/* ---------- Mochi SVG factory ---------- */
+const MOODS = {
+  happy:   { c: ['#ffe7d6', '#ffb4a2'], mouth: '<path d="M90 142 Q100 154 110 142" stroke="#2b1f24" stroke-width="3.4" stroke-linecap="round" fill="none"/>' },
+  focused: { c: ['#ddf7e7', '#8fd6ae'], mouth: '<path d="M93 145 H107" stroke="#2b1f24" stroke-width="3.4" stroke-linecap="round"/>', eyeRy: 8, extra: '<path d="M168 52 l-8 14 h7 l-4 12 l12 -16 h-7 l4 -10z" fill="#30b46c"/>' },
+  sleepy:  { c: ['#ece4fa', '#b4a0e2'], mouth: '<circle cx="100" cy="146" r="4" fill="none" stroke="#2b1f24" stroke-width="3"/>', closed: 'flat', extra: '<text x="158" y="58" font-family="-apple-system,sans-serif" font-weight="800" font-size="20" fill="#8a79c9">z<tspan font-size="14" dy="-10">z</tspan></text>' },
+  worried: { c: ['#fff3cc', '#ffbf7f'], mouth: '<path d="M89 147 Q94 141 100 147 Q106 153 111 147" stroke="#2b1f24" stroke-width="3.2" stroke-linecap="round" fill="none"/>', eyeRy: 11, extra: '<path d="M165 70 q6 10 0 15 q-6 -5 0 -15z" fill="#64b5ff"/>' },
+  thirsty: { c: ['#e2f3ff', '#93c5f0'], mouth: '<ellipse cx="100" cy="146" rx="4.5" ry="5" fill="#2b1f24"/>', extra: '<path d="M166 48 q9 13 0 20 q-9 -7 0 -20z" fill="#3e9cf5"/>' },
+  excited: { c: ['#ffdcea', '#ff8bb5'], mouth: '<path d="M88 140 Q100 162 112 140 Z" fill="#2b1f24"/><ellipse cx="100" cy="151" rx="5" ry="3" fill="#ff6f91"/>', closed: 'arc', extra: '<path d="M30 52 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z M170 40 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" fill="#ffc400"/>' },
+};
+let uid = 0;
+function mochiSVG(mood) {
+  const m = MOODS[mood], id = 'mg' + (uid++), ry = m.eyeRy || 12;
+  const eyes = m.closed === 'flat'
+    ? '<path d="M70 122 H86 M114 122 H130" stroke="#2b1f24" stroke-width="3.6" stroke-linecap="round"/>'
+    : m.closed === 'arc'
+    ? '<path d="M70 126 Q78 113 86 126 M114 126 Q122 113 130 126" stroke="#2b1f24" stroke-width="3.6" stroke-linecap="round" fill="none"/>'
+    : `<g class="eyes"><g class="lid"><ellipse cx="78" cy="122" rx="8.5" ry="${ry}" fill="#2b1f24"/><circle cx="75" cy="${122 - ry * .35}" r="3.2" fill="#fff"/></g><g class="lid"><ellipse cx="122" cy="122" rx="8.5" ry="${ry}" fill="#2b1f24"/><circle cx="119" cy="${122 - ry * .35}" r="3.2" fill="#fff"/></g></g>`;
+  return `<svg class="mochi ${mood}" viewBox="0 0 200 200" aria-hidden="true">
+    <defs>
+      <linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m.c[0]}"/><stop offset="1" stop-color="${m.c[1]}"/></linearGradient>
+      <radialGradient id="${id}s" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    </defs>
+    <ellipse cx="100" cy="189" rx="70" ry="9" fill="url(#${id}s)"/>
+    <g class="b">
+      <g class="sp">
+        <rect x="98.5" y="36" width="3" height="16" rx="1.5" fill="#5e9e5a"/>
+        <ellipse cx="90" cy="36" rx="11" ry="6" fill="#7fcb76" transform="rotate(-28 90 36)"/>
+        <ellipse cx="110" cy="36" rx="11" ry="6" fill="#95d98b" transform="rotate(28 110 36)"/>
+      </g>
+      <path d="M100 50 C160 50 182 94 182 140 C182 184 156 186 100 186 C44 186 18 184 18 140 C18 94 40 50 100 50 Z" fill="url(#${id})"/>
+      <path d="M100 50 C160 50 182 94 182 140 C182 184 156 186 100 186 C44 186 18 184 18 140 C18 94 40 50 100 50 Z" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5"/>
+      <ellipse cx="60" cy="82" rx="19" ry="8" fill="#fff" opacity=".65" transform="rotate(-24 60 82)"/>
+      ${eyes}
+      <ellipse cx="60" cy="140" rx="11" ry="6" fill="#ff8fa3" opacity=".5"/>
+      <ellipse cx="140" cy="140" rx="11" ry="6" fill="#ff8fa3" opacity=".5"/>
+      ${m.mouth}
+      ${m.extra || ''}
+    </g>
+  </svg>`;
+}
+document.querySelectorAll('[data-mochi]').forEach(el => el.innerHTML = mochiSVG(el.dataset.mochi));
+
+/* Click a mood figure: it celebrates briefly */
+document.querySelectorAll('.moods figure').forEach(f => f.addEventListener('click', () => {
+  const holder = f.querySelector('[data-mochi]'), orig = holder.dataset.mochi;
+  holder.innerHTML = mochiSVG('excited');
+  setTimeout(() => holder.innerHTML = mochiSVG(orig), 1400);
+}));
+
+/* ---------- Eyes follow cursor ---------- */
+window.addEventListener('mousemove', e => {
+  document.querySelectorAll('[data-follow] .eyes').forEach(g => {
+    const r = g.ownerSVGElement.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height * .6;
+    const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.max(Math.hypot(dx, dy), 1);
+    const mag = Math.min(d / 260, 1) * 6;
+    g.setAttribute('transform', `translate(${dx / d * mag} ${dy / d * mag})`);
+  });
+}, { passive: true });
+
+/* ---------- Reveal on scroll + widget animations ---------- */
+const io = new IntersectionObserver(entries => entries.forEach(en => {
+  if (!en.isIntersecting) return;
+  en.target.classList.add('in');
+  en.target.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.w);
+  en.target.querySelectorAll('circle.p').forEach(c => c.style.strokeDashoffset = 213.6 * (1 - c.dataset.p));
+  en.target.querySelectorAll('.pile div').forEach((b, i) => setTimeout(() => b.style.transform = 'scaleY(1)', i * 60));
+  if (en.target.querySelector('#tasks')) tickTasks();
+  io.unobserve(en.target);
+}), { threshold: .2 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+/* Downloads pile bars */
+const pile = document.getElementById('pile');
+[40, 70, 55, 95, 120, 80, 135, 60, 105, 45].forEach((h, i) => {
+  const b = document.createElement('div'); b.style.height = h + 'px'; if (i % 3 === 1 || h > 100) b.className = 'old'; pile.appendChild(b);
+});
+
+/* Tasks check themselves off */
+function tickTasks() {
+  const rows = [...document.querySelectorAll('#tasks .task')];
+  [1, 0].forEach((idx, n) => setTimeout(() => rows[idx].classList.add('done'), 900 + n * 900));
+}
+
+/* ---------- Scroll-linked zoom ---------- */
+const zoom = document.getElementById('zoom'), zm = zoom.querySelector('.zm'), zt = zoom.querySelector('.zt');
+function onScroll() {
+  const r = zoom.getBoundingClientRect();
+  const p = Math.min(Math.max(-r.top / (r.height - innerHeight), 0), 1);
+  zm.style.transform = `scale(${0.8 + Math.pow(p, 1.4) * 4.2})`;
+  zm.style.opacity = p > .9 ? 1 - (p - .9) / .1 : 1;
+  const t = Math.min(Math.max((p - .45) / .2, 0), 1);
+  zt.style.opacity = t * (p > .88 ? 1 - (p - .88) / .12 : 1);
+  zt.style.transform = `translateY(${(1 - t) * 40}px)`;
+}
+addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+/* ---------- Desktop scene chatter ---------- */
+const lines = ['👀 Eye break. Look far away.', '⏰ “Send the report” is due.', '💧 Sip some water?', '🎉 Nice! 2 to go.', '🧘 Time to stretch.'];
+const moodFor = ['happy', 'worried', 'thirsty', 'excited', 'focused'];
+let li = 0; const bub = document.getElementById('deskBubble'), pet = document.getElementById('deskMochi');
+setInterval(() => {
+  bub.classList.add('hide');
+  setTimeout(() => { li = (li + 1) % lines.length; bub.textContent = lines[li]; pet.innerHTML = mochiSVG(moodFor[li]); bub.classList.remove('hide'); }, 320);
+}, 3200);
+
+/* ---------- Copy command ---------- */
+document.getElementById('cmd').addEventListener('click', () => {
+  navigator.clipboard?.writeText('git clone https://github.com/gurwaanshgrover/mochi && cd mochi && ./build.sh');
+  const h = document.getElementById('cmdHint'); h.textContent = 'Copied ✓'; setTimeout(() => h.textContent = 'Click to copy', 1600);
+});
+</script>
+</body>
+</html>
